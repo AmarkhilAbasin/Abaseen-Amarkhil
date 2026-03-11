@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HR Attendance System</title>
+<style>
+body{font-family:Arial;background:#eef2f3;padding:20px}
+.card{background:white;padding:20px;border-radius:10px;max-width:500px;margin:auto}
+input,select{padding:10px;width:100%;margin-bottom:10px}
+button{padding:10px 15px;margin:5px;border:none;border-radius:6px;background:#2e7d32;color:white;cursor:pointer}
+.fake{background:#1565c0}
+.log{background:#f5f5f5;padding:10px;margin-top:10px;height:150px;overflow:auto;font-size:12px}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<h3>HR Attendance</h3>
+
+<input id="staff" placeholder="Staff ID" required>
+
+<select id="province">
+<option>Nangarhar</option>
+<option>Kunar</option>
+<option>Laghman</option>
+<option>Nuristan</option>
+</select>
+
+<input id="facility" placeholder="Facility Name" required>
+
+<select id="gpsMode">
+<option value="real">Real GPS</option>
+<option value="fake">Fake GPS (Demo)</option>
+</select>
+
+<button onclick="checkIn()">Check In</button>
+<button onclick="checkOut()">Check Out</button>
+<button class="fake" onclick="exportData()">Export Attendance</button>
+
+<div class="log" id="log"></div>
+
+</div>
+
+<script>
+// 
+const scriptURL = "https://script.google.com/macros/s/AKfycbxGvxHXG9l1WaOUpDp7PjGw7tGCHDZIOqMdNkijVlCF-mwLT6YyOh7hn_9Fnnn8z_joOQ/exec";
+function log(msg){
+  document.getElementById("log").innerHTML += msg + "<br>"
+}
+
+function getFakeGPS(){
+  return {
+    lat:(34 + Math.random()).toFixed(6),
+    lng:(70 + Math.random()).toFixed(6)
+  }
+}
+
+function getRealGPS(callback){
+  navigator.geolocation.getCurrentPosition(function(pos){
+    callback({lat:pos.coords.latitude,lng:pos.coords.longitude})
+  }, function(){
+    alert("GPS failed, switching to FAKE")
+    callback(getFakeGPS())
+  })
+}
+
+function sendToSheet(entry){
+  fetch(scriptURL,{
+    method:"POST",
+    body: JSON.stringify({
+      staffId: entry.staff,
+      name: entry.staff,
+      province: entry.province,
+      facility: entry.facility,
+      checkin: entry.type=="CHECK-IN"?entry.time:"",
+      checkout: entry.type=="CHECK-OUT"?entry.time:"",
+      lat: entry.lat,
+      lng: entry.lng
+    })
+  })
+  .then(res=>res.text())
+  .then(res=>log("Sheet Response: "+res))
+  .catch(err=>log("Error: "+err))
+}
+
+function record(type,gps){
+  let entry={
+    time:new Date().toLocaleString(),
+    staff:document.getElementById("staff").value,
+    province:document.getElementById("province").value,
+    facility:document.getElementById("facility").value,
+    type:type,
+    lat:gps.lat,
+    lng:gps.lng
+  }
+
+  // Local Storage
+  let data=JSON.parse(localStorage.getItem("attendance")||"[]")
+  data.push(entry)
+  localStorage.setItem("attendance",JSON.stringify(data))
+
+  // Log
+  log(type+" | "+entry.staff+" | "+gps.lat+","+gps.lng)
+
+  // Send to Google Sheet
+  sendToSheet(entry)
+}
+
+function checkIn(){
+  let mode=document.getElementById("gpsMode").value
+  if(mode=="fake"){
+    record("CHECK-IN",getFakeGPS())
+  }else{
+    getRealGPS(function(gps){record("CHECK-IN",gps)})
+  }
+}
+
+function checkOut(){
+  let mode=document.getElementById("gpsMode").value
+  if(mode=="fake"){
+    record("CHECK-OUT",getFakeGPS())
+  }else{
+    getRealGPS(function(gps){record("CHECK-OUT",gps)})
+  }
+}
+
+function exportData(){
+  let data=localStorage.getItem("attendance")
+  if(!data){alert("No attendance data found"); return;}
+  let blob=new Blob([data],{type:"application/json"})
+  let url=URL.createObjectURL(blob)
+  let a=document.createElement("a")
+  a.href=url
+  a.download="attendance.json"
+  a.click()
+}
+</script>
+
+</body>
+</html>
